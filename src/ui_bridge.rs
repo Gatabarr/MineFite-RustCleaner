@@ -5,6 +5,23 @@ use slint::ComponentHandle;
 use std::path::PathBuf;
 use std::rc::Rc;
 
+fn move_window(window: &slint::Window, dx: f32, dy: f32) {
+    let pos = window.position();
+    let scale = window.scale_factor();
+    window.set_position(slint::PhysicalPosition::new(
+        pos.x + (dx * scale).round() as i32,
+        pos.y + (dy * scale).round() as i32,
+    ));
+}
+
+fn clear_result(ui: &AppWindow) {
+    ui.set_line_count("0".into());
+    ui.set_duplicate_count("0".into());
+    ui.set_log_preview_text("".into());
+    ui.set_output_path("".into());
+    ui.set_error_message("".into());
+}
+
 pub fn setup(ui: &AppWindow) {
     let ui_weak = ui.as_weak();
     let selected_file = Rc::new(std::cell::RefCell::new(None::<PathBuf>));
@@ -16,12 +33,16 @@ pub fn setup(ui: &AppWindow) {
 
     let ui_move = ui_weak.clone();
     ui.on_move_window(move |offset_x, offset_y| {
-        let ui = ui_move.upgrade().unwrap();
-        let pos = ui.window().position();
-        ui.window().set_position(slint::WindowPosition::Logical(slint::LogicalPosition::new(
-            pos.x as f32 + offset_x,
-            pos.y as f32 + offset_y,
-        )));
+        if let Some(ui) = ui_move.upgrade() {
+            move_window(ui.window(), offset_x, offset_y);
+        }
+    });
+
+    let ui_min = ui_weak.clone();
+    ui.on_minimize_window(move || {
+        if let Some(ui) = ui_min.upgrade() {
+            ui.window().set_minimized(true);
+        }
     });
 
     let ui_handle = ui_weak.clone();
@@ -33,22 +54,18 @@ pub fn setup(ui: &AppWindow) {
         settings.set_current_path(cfg.save_path.clone().into());
         settings.set_excluded_tags(cfg.excluded_words.join(", ").into());
 
-        let m_pos = main_ui.window().position();
-        let m_size = main_ui.window().size();
-        let s_size = settings.window().size();
-        settings.window().set_position(slint::WindowPosition::Logical(slint::LogicalPosition::new(
-            (m_pos.x + (m_size.width as i32 - s_size.width as i32) / 2) as f32,
-            (m_pos.y + (m_size.height as i32 - s_size.height as i32) / 2) as f32
-        )));
-
         let s_ptr_move = settings.as_weak();
         settings.on_move_window(move |offset_x, offset_y| {
-            let s = s_ptr_move.upgrade().unwrap();
-            let pos = s.window().position();
-            s.window().set_position(slint::WindowPosition::Logical(slint::LogicalPosition::new(
-                pos.x as f32 + offset_x,
-                pos.y as f32 + offset_y,
-            )));
+            if let Some(s) = s_ptr_move.upgrade() {
+                move_window(s.window(), offset_x, offset_y);
+            }
+        });
+
+        let s_cancel = settings.as_weak();
+        settings.on_cancel(move || {
+            if let Some(s) = s_cancel.upgrade() {
+                let _ = s.hide();
+            }
         });
 
         let s_ptr_for_select = settings.as_weak();
@@ -87,6 +104,13 @@ pub fn setup(ui: &AppWindow) {
         });
 
         settings.show().unwrap();
+        let m_pos = main_ui.window().position();
+        let m_size = main_ui.window().size();
+        let s_size = settings.window().size();
+        settings.window().set_position(slint::PhysicalPosition::new(
+            m_pos.x + (m_size.width as i32 - s_size.width as i32) / 2,
+            m_pos.y + (m_size.height as i32 - s_size.height as i32) / 2,
+        ));
     });
 
     let ui_clean = ui_weak.clone();
@@ -96,9 +120,7 @@ pub fn setup(ui: &AppWindow) {
             if u.get_processing() || u.get_is_updating() { return; }
             if let Some(path) = file_to_clean.borrow().clone() {
                 u.set_processing(true);
-                u.set_status_msg("Чтение и фильтрация…".into());
-                u.set_line_count("0".into());
-                u.set_log_preview_text("".into());
+                clear_result(&u);
 
                 let mut cfg = config::load_config();
                 cfg.add_spaces = u.get_add_spaces_between_lines();
@@ -114,13 +136,10 @@ pub fn setup(ui: &AppWindow) {
                             Ok(r) => {
                                 ui.set_line_count(r.lines_count.to_string().into());
                                 ui.set_log_preview_text(r.preview.into());
-                                let status = format!("Убрано дублей — {}\nСохранено в {}", r.duplicates, r.out_path);
-                                ui.set_status_msg(status.into());
+                                ui.set_duplicate_count(r.duplicates.to_string().into());
+                                ui.set_output_path(r.out_path.into());
                             }
-                            Err(e) => {
-                                ui.set_status_msg("Не удалось обработать файл".into());
-                                ui.set_log_preview_text(e.into());
-                            }
+                            Err(e) => ui.set_error_message(e.into()),
                         }
                     }).ok();
                 });
@@ -131,30 +150,42 @@ pub fn setup(ui: &AppWindow) {
     let ui_c = ui_weak.clone();
     ui.on_close_window(move || { if let Some(u) = ui_c.upgrade() { u.hide().unwrap(); } });
     
+    let ui_drag = ui_weak.clone();
     let select = move |path: PathBuf| {
         let Some(u) = ui_weak.upgrade() else { return };
         if u.get_processing() || u.get_is_updating() { return; }
-        u.set_line_count("0".into());
-        u.set_log_preview_text("".into());
+        clear_result(&u);
         if !input::supported(&path) || !path.is_file() {
-            u.set_status_msg("Выберите файл .log, .txt, .gz, .gzip или .zip".into());
+            u.set_error_message("Выберите файл .log, .txt, .gz, .gzip или .zip".into());
             u.set_found_logs("—".into());
             u.set_file_name("".into());
             *selected_file.borrow_mut() = None;
             return;
         }
-        let size = path.metadata().map(|m| format!("{:.1} КБ", m.len() as f64 / 1024.0))
+        let size = path.metadata().map(|m| format!("{:.1} КБ", m.len() as f64 / 1024.0).replace('.', ","))
             .unwrap_or_else(|_| "—".into());
         u.set_found_logs(size.into());
         u.set_file_name(path.file_name().unwrap_or_default().to_string_lossy().into_owned().into());
-        u.set_status_msg("Нажмите «Отформатировать», чтобы обработать файл.".into());
         *selected_file.borrow_mut() = Some(path);
     };
 
     let dropped = select.clone();
     ui.window().on_winit_window_event(move |_, event| {
-        if let WindowEvent::DroppedFile(path) = event {
-            dropped(path.clone());
+        match event {
+            WindowEvent::HoveredFile(_) => {
+                if let Some(u) = ui_drag.upgrade() {
+                    u.set_dragging(!u.get_processing() && !u.get_is_updating());
+                }
+            }
+            WindowEvent::DroppedFile(_) | WindowEvent::HoveredFileCancelled => {
+                if let Some(u) = ui_drag.upgrade() {
+                    u.set_dragging(false);
+                }
+                if let WindowEvent::DroppedFile(path) = event {
+                    dropped(path.clone());
+                }
+            }
+            _ => {}
         }
         EventResult::Propagate
     });

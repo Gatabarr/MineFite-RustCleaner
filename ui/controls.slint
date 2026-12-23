@@ -1,0 +1,129 @@
+import { Theme } from "theme.slint";
+
+export component Symbol inherits Text {
+    font-family: "Segoe MDL2 Assets";
+    horizontal-alignment: center;
+    vertical-alignment: center;
+    color: Theme.lavender;
+    accessible-role: none;
+}
+
+export component Heading inherits Text {
+    color: Theme.text-main;
+    font-size: 19px;
+    font-weight: 600;
+    vertical-alignment: center;
+}
+
+export component Control inherits Rectangle {
+    in property <bool> enabled: true;
+    in property <string> label;
+    out property <bool> hovered: touch.has-hover && root.enabled;
+    out property <bool> pressed: touch.pressed && root.enabled;
+    out property <bool> focused: keyboard.has-focus;
+    callback clicked;
+    forward-focus: keyboard;
+    accessible-role: button;
+    accessible-label: root.label;
+    accessible-enabled: root.enabled;
+    accessible-action-default => { if root.enabled { root.clicked(); } }
+
+    keyboard := FocusScope {
+        width: 0px;
+        enabled: root.enabled;
+        key-pressed(ev) => {
+            if ev.text == Key.Space || ev.text == Key.Return {
+                root.clicked();
+                return accept;
+            }
+            return reject;
+        }
+    }
+
+    @children
+    touch := TouchArea {
+        enabled: root.enabled;
+        mouse-cursor: root.enabled ? pointer : default;
+        clicked => { root.clicked(); }
+    }
+}
+
+export component Action inherits Control {
+    in property <string> icon;
+    in property <bool> primary;
+    in property <bool> quiet;
+    in property <bool> close;
+    in property <bool> icon-only;
+    in property <length> icon-size: 16px;
+    private property <color> ink: !self.enabled ? #bdb5d3 : primary || self.hovered ? white : Theme.text-main;
+    border-radius: primary ? 10px : 8px;
+    border-width: 1px;
+    border-color: self.focused ? Theme.lavender : quiet || primary ? transparent : Theme.line;
+    background: !self.enabled ? #38304e :
+        close && self.hovered ? #bd3451 :
+        primary ? (self.pressed ? #6739d7 : self.hovered ? Theme.accent-hover : Theme.accent) :
+        self.pressed ? Theme.line : self.hovered ? #302940 : quiet ? transparent : Theme.bg-raised;
+    animate background { duration: 120ms; }
+
+    HorizontalLayout {
+        alignment: center;
+        spacing: 9px;
+        if root.icon != "" : Symbol {
+            width: root.icon-size + 2px;
+            font-size: root.icon-size;
+            text: root.icon;
+            color: root.ink;
+        }
+        if !root.icon-only : Text {
+            text: root.label;
+            color: root.ink;
+            font-size: root.primary ? 16px : 14px;
+            font-weight: root.primary ? 600 : 500;
+            vertical-alignment: center;
+        }
+    }
+}
+
+export component OptionRow inherits Control {
+    in-out property <bool> checked;
+    accessible-role: switch;
+    accessible-checkable: true;
+    accessible-checked <=> root.checked;
+    clicked => { root.checked = !root.checked; }
+    height: 44px;
+    border-radius: 8px;
+    background: self.hovered ? Theme.bg-raised : transparent;
+    border-width: self.focused ? 1px : 0px;
+    border-color: Theme.lavender;
+    opacity: self.enabled ? 1 : 0.65;
+
+    Text {
+        x: 8px;
+        width: parent.width - 66px;
+        text: root.label;
+        color: #e6e1f4;
+        font-size: 14px;
+        vertical-alignment: center;
+    }
+
+    Rectangle {
+        width: 38px;
+        height: 22px;
+        x: parent.width - self.width - 8px;
+        y: (parent.height - self.height) / 2;
+        border-radius: 11px;
+        background: root.checked ? Theme.accent : #39324b;
+        border-width: 1px;
+        border-color: root.checked ? Theme.accent-hover : #675e7c;
+        animate background, border-color { duration: 120ms; }
+        Rectangle {
+            width: 16px;
+            height: 16px;
+            x: root.checked ? 19px : 3px;
+            y: 3px;
+            background: root.checked ? white : #d1cadf;
+            border-radius: 8px;
+            animate x { duration: 140ms; easing: ease-out; }
+        }
+    }
+}

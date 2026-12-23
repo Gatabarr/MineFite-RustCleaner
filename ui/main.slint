@@ -1,267 +1,414 @@
-import { Button, VerticalBox, HorizontalBox, CheckBox, ScrollView, LineEdit, TextEdit } from "std-widgets.slint";
-
-export global Theme {
-    in-out property <color> bg-dark: #0a0810;
-    in-out property <color> bg-panel: #130f1d;
-    in-out property <color> accent: #8a2be2;
-    in-out property <color> accent-light: #b066ff;
-    in-out property <color> text-main: #e0e0e0;
-    in-out property <color> text-muted: #6b5d80;
-    in-out property <color> border-color: #251b36;
-}
-
-component SettingsIcon inherits Rectangle {
-    width: 18px; height: 18px;
-    callback clicked;
-    
-    Path {
-        width: 100%; height: 100%;
-        stroke: touch.has-hover ? Theme.accent-light : Theme.text-muted;
-        stroke-width: 2px;
-        commands: "M 9 6.5 A 2.5 2.5 0 1 0 9 11.5 A 2.5 2.5 0 1 0 9 6.5 M 9 1.5 L 9 3.5 M 9 14.5 L 9 16.5 M 1.5 9 L 3.5 9 M 14.5 9 L 16.5 9 M 3.7 3.7 L 5.3 5.3 M 12.7 12.7 L 14.3 14.3 M 3.7 14.3 L 5.3 12.7 M 12.7 3.7 L 14.3 5.3";
-    }
-    touch := TouchArea { 
-        mouse-cursor: pointer; 
-        clicked => { root.clicked(); } 
-    }
-}
+import { LineEdit, Palette, ScrollView } from "std-widgets.slint";
+import { Theme } from "theme.slint";
+import { Action, Control, Heading, OptionRow, Symbol } from "controls.slint";
 
 export component SettingsDialog inherits Window {
-    width: 450px; height: 350px;
-    title: "Настройки"; 
-    background: transparent;
+    width: 500px;
+    height: 360px;
     no-frame: true;
-    
+    background: transparent;
+    default-font-family: "Segoe UI";
+    title: "Настройки LogCleaner";
     in-out property <string> excluded-tags;
     in-out property <string> current-path;
     callback move-window(length, length);
     callback select-path();
     callback save-and-close(string);
+    callback cancel();
+    init => { Palette.color-scheme = ColorScheme.dark; }
 
     Rectangle {
-        width: 100%; height: 100%;
-        background: Theme.bg-dark; 
-        border-width: 1px; 
-        border-color: Theme.border-color; 
-        border-radius: 12px;
-        clip: true;
-
+        background: Theme.bg-card;
+        border-radius: 14px;
+        border-color: Theme.line;
+        border-width: 1px;
         TouchArea {
-            height: 50px;
-            y: 0;
+            y: 0px;
+            height: 66px;
             moved => { root.move-window(self.mouse-x - self.pressed-x, self.mouse-y - self.pressed-y); }
         }
-
-        VerticalBox {
-            padding: 20px; spacing: 15px;
-            
-            Text { 
-                text: "НАСТРОЙКИ СОХРАНЕНИЯ"; 
-                color: Theme.accent; 
-                font-size: 14px; 
-                font-weight: 800; 
-            }
-            
-            VerticalBox {
-                padding: 0; spacing: 5px;
-                Text { text: "Путь для очищенных логов:"; color: Theme.text-muted; font-size: 12px; }
-                HorizontalBox {
-                    padding: 0; spacing: 10px;
-                    path-input := LineEdit { 
-                        text <=> root.current-path;
-                        font-size: 13px;
-                        placeholder-text: "Путь не выбран...";
-                    }
-                    Button { 
-                        text: "Обзор"; 
-                        clicked => { root.select-path(); }
-                    }
+        VerticalLayout {
+            padding: 24px;
+            HorizontalLayout {
+                height: 34px;
+                Heading { text: "Настройки"; }
+                Action {
+                    width: 34px;
+                    icon: "\u{E8BB}";
+                    icon-size: 12px;
+                    icon-only: true;
+                    label: "Закрыть";
+                    quiet: true;
+                    close: true;
+                    clicked => { root.cancel(); }
                 }
             }
-
-            VerticalBox {
-                padding: 0; spacing: 5px;
-                Text { text: "Исключить строки (через запятую):"; color: Theme.text-muted; font-size: 12px; }
+            Rectangle { height: 23px; }
+            Text { text: "Папка для очищенных логов"; color: Theme.text-main; font-size: 14px; height: 22px; }
+            Rectangle { height: 7px; }
+            HorizontalLayout {
+                height: 40px;
+                spacing: 10px;
                 LineEdit {
-                            text: root.excluded-tags;
-                            placeholder-text: "[Объявление], [Реклама]";
-                            edited(t) => { root.excluded-tags = t; }
+                    text <=> root.current-path;
+                    font-size: 14px;
+                    placeholder-text: "Укажите путь к папке";
+                }
+                Action {
+                    width: 96px;
+                    label: "Обзор";
+                    clicked => { root.select-path(); }
                 }
             }
-
-            Rectangle {
-                height: 45px; 
-                background: ta.has-hover ? Theme.accent-light : Theme.accent; 
-                border-radius: 8px;
-                animate background { duration: 150ms; }
-
-                Text { text: "ПРИМЕНИТЬ"; color: white; font-weight: 700; }
-                
-                ta := TouchArea { 
-                    mouse-cursor: pointer;
-                    clicked => { root.save-and-close(path-input.text); } 
-                }
+            Rectangle { height: 22px; }
+            Text { text: "Исключать строки со словами"; color: Theme.text-main; font-size: 14px; height: 22px; }
+            Rectangle { height: 7px; }
+            LineEdit {
+                height: 40px;
+                font-size: 14px;
+                text <=> root.excluded-tags;
+                placeholder-text: "[Объявление], [Реклама]";
+            }
+            Text { height: 28px; text: "Разделяйте слова и фразы запятыми"; color: Theme.text-dim; font-size: 13px; vertical-alignment: center; }
+            Rectangle {}
+            HorizontalLayout {
+                height: 42px;
+                spacing: 12px;
+                alignment: end;
+                Action { width: 100px; label: "Отмена"; clicked => { root.cancel(); } }
+                Action { width: 132px; label: "Сохранить"; primary: true; clicked => { root.save-and-close(root.current-path); } }
             }
         }
     }
 }
 
 export component AppWindow inherits Window {
-    width: 1000px; height: 600px; title: "LogCleaner"; no-frame: true; background: transparent;
-    
-    in-out property <bool> add-spaces-between-lines: false;
-    in-out property <bool> remove-non-rp: false;
+    width: 1000px;
+    height: 600px;
+    title: "LogCleaner";
+    no-frame: true;
+    background: transparent;
+    default-font-family: "Segoe UI";
+    default-font-size: 14px;
+
+    in-out property <bool> add-spaces-between-lines;
+    in-out property <bool> remove-non-rp;
     in-out property <bool> use-base-list: true;
-    in-out property <string> status-msg: "Система готова к работе";
-    in-out property <bool> processing: false;
-    in-out property <string> log-preview-text: "После форматирования здесь появится предпросмотр файла...";
+    in-out property <bool> processing;
+    in-out property <bool> dragging;
+    in-out property <string> error-message;
+    in-out property <string> log-preview-text;
     in-out property <string> found-logs: "—";
-    in-out property <string> file-name: "";
+    in-out property <string> file-name;
     in-out property <string> line-count: "0";
+    in-out property <string> duplicate-count: "0";
+    in-out property <string> output-path;
+    in-out property <bool> is-updating;
+    in-out property <float> update-progress;
+    in-out property <string> update-status: "Проверка обновлений…";
 
-    in-out property <bool> is-updating: false;
-    in-out property <float> update-progress: 0.0;
-    in-out property <string> update-status: "Проверка обновлений...";
-
+    private property <bool> selected: file-name != "";
+    private property <bool> failed: error-message != "";
+    private property <bool> ready: output-path != "";
+    private property <bool> idle: !processing && !is-updating;
     callback close-window();
+    callback minimize-window();
     callback move-window(length, length);
     callback request-cleanup();
     callback open-settings();
     callback select-file();
-    callback save-and-close();
+    init => { Palette.color-scheme = ColorScheme.dark; }
 
     Rectangle {
-        background: Theme.bg-dark; border-radius: 16px; border-width: 1px; border-color: Theme.border-color; clip: true;
-        
-        VerticalBox {
-            padding: 0; spacing: 0;
+        background: Theme.bg-main;
+        border-width: 1px;
+        border-color: Theme.line;
+        border-radius: 14px;
+        clip: true;
 
-            TouchArea {
-                height: 45px;
-                moved => { root.move-window(self.mouse-x - self.pressed-x, self.mouse-y - self.pressed-y); }
-                Rectangle {
-                    background: Theme.bg-panel;
-                    HorizontalBox {
-                        padding-left: 20px; padding-right: 15px; alignment: space-between;
-                        Text { text: "LOG CLEANER | BY ORSTED_DREIV"; color: Theme.accent; font-size: 14px; font-weight: 800; vertical-alignment: center; }
-                        Rectangle {
-                            width: 30px; height: 30px; border-radius: 6px; 
-                            background: close-t.has-hover ? #ff4545 : transparent;
-                            animate background { duration: 150ms; }
-                            Text { text: "×"; color: white; font-size: 22px; }
-                            close-t := TouchArea { clicked => { root.close-window(); } }
-                        }
+        VerticalLayout {
+            padding: 1px;
+            Rectangle {
+                height: 64px;
+                background: Theme.bg-card;
+                TouchArea {
+                    moved => { root.move-window(self.mouse-x - self.pressed-x, self.mouse-y - self.pressed-y); }
+                }
+                HorizontalLayout {
+                    padding-left: 27px;
+                    padding-right: 14px;
+                    padding-top: 14px;
+                    padding-bottom: 14px;
+                    spacing: 8px;
+                    Rectangle {
+                        width: 36px;
+                        border-radius: 10px;
+                        background: @linear-gradient(140deg, #a873ff, #7040e3);
+                        Symbol { text: "\u{E9D5}"; color: white; font-size: 22px; }
+                    }
+                    Rectangle { width: 2px; }
+                    Text { text: "LogCleaner"; color: Theme.text-main; font-size: 21px; font-weight: 700; vertical-alignment: center; }
+                    Text { text: "by ORSTED_DREIV"; color: Theme.text-dim; font-size: 12px; vertical-alignment: center; }
+                    Rectangle { horizontal-stretch: 1; }
+                    Action {
+                        width: 128px;
+                        label: "Настройки";
+                        icon: "\u{E713}";
+                        quiet: true;
+                        enabled: root.idle;
+                        clicked => { root.open-settings(); }
+                    }
+                    Rectangle {
+                        width: 12px;
+                        Rectangle { width: 1px; height: 20px; background: Theme.line; }
+                    }
+                    Action {
+                        width: 36px;
+                        icon: "\u{E921}";
+                        label: "Свернуть";
+                        icon-only: true;
+                        icon-size: 12px;
+                        quiet: true;
+                        clicked => { root.minimize-window(); }
+                    }
+                    Action {
+                        width: 36px;
+                        icon: "\u{E8BB}";
+                        label: "Закрыть";
+                        icon-only: true;
+                        icon-size: 12px;
+                        quiet: true;
+                        close: true;
+                        clicked => { root.close-window(); }
                     }
                 }
+                Rectangle { y: parent.height - 1px; height: 1px; background: Theme.line; }
             }
 
-            HorizontalBox {
-                padding: 25px; spacing: 25px;
-
-                VerticalBox {
-                    width: 380px; spacing: 20px;
-                    
-                    VerticalBox {
-                        spacing: 15px;
-                        HorizontalBox {
-                            alignment: start; spacing: 10px;
-                            Rectangle { width: 12px; height: 12px; border-radius: 6px; background: Theme.accent; y: 6px; }
-                            SettingsIcon { clicked => { root.open-settings(); } }
-                            Text { text: "Параметры"; color: Theme.text-main; font-size: 18px; font-weight: 600; }
-                        }
-                        
-                        Rectangle {
-                            height: 250px; 
-                            background: Theme.bg-panel; 
-                            border-radius: 12px; 
-                            border-width: 2px; 
-                            border-color: root.file-name != "" ? Theme.accent : Theme.border-color;
-
-                            TouchArea {
-                                enabled: !root.processing;
-                                clicked => { root.select-file(); }
-                                mouse-cursor: pointer;
+            HorizontalLayout {
+                padding-left: 27px;
+                padding-right: 27px;
+                padding-bottom: 27px;
+                padding-top: 22px;
+                spacing: 28px;
+                VerticalLayout {
+                    width: 346px;
+                    Heading { text: "Исходный файл"; height: 26px; }
+                    Rectangle { height: 14px; }
+                    drop := Control {
+                        height: 190px;
+                        enabled: root.idle;
+                        label: "Выбрать файл";
+                        border-radius: 14px;
+                        border-width: root.dragging || self.focused ? 2px : 1px;
+                        border-color: root.dragging || self.hovered || self.focused ? Theme.lavender : #7553ae;
+                        background: root.dragging || self.pressed ? #352555 : self.hovered ? #2b2045 : #211a33;
+                        animate background, border-color { duration: 130ms; }
+                        clicked => { root.select-file(); }
+                        VerticalLayout {
+                            alignment: center;
+                            padding-left: 14px;
+                            padding-right: 14px;
+                            Symbol {
+                                text: root.selected && !root.dragging ? "\u{E7C3}" : "\u{E8E5}";
+                                height: 40px;
+                                font-size: 34px;
                             }
-    
-                            Text { 
-                                text: root.file-name == "" ? "Перетащите файл или нажмите здесь\n.log, .txt, .gz, .gzip, .zip" : "Файл выбран\n" + root.file-name;
-                                color: root.file-name != "" ? Theme.text-main : Theme.text-muted;
-                                wrap: char-wrap;
-                                font-size: 15px; 
-                                horizontal-alignment: center; vertical-alignment: center; 
+                            Rectangle { height: 12px; }
+                            Text {
+                                text: root.dragging ? "Отпустите файл здесь" : root.selected ? root.file-name : "Перетащите файл сюда";
+                                color: Theme.text-main;
+                                font-size: 16px;
+                                font-weight: 600;
+                                height: 24px;
+                                overflow: elide;
+                                horizontal-alignment: center;
+                                vertical-alignment: center;
+                            }
+                            Text {
+                                text: root.selected && !root.dragging ? "Выбрать другой файл" : "или выберите на компьютере";
+                                font-size: 14px;
+                                color: Theme.lavender;
+                                height: 24px;
+                                horizontal-alignment: center;
+                                vertical-alignment: center;
+                            }
+                            Rectangle { height: 10px; }
+                            Text {
+                                text: root.selected && !root.dragging ? root.found-logs : "LOG   ·   TXT   ·   GZ   ·   GZIP   ·   ZIP";
+                                color: Theme.text-dim;
+                                font-size: 12px;
+                                height: 20px;
+                                horizontal-alignment: center;
+                                vertical-alignment: center;
                             }
                         }
                     }
-
-                    VerticalBox {
-                        alignment: end; spacing: 15px;
-                        CheckBox {
-                            text: "Использовать базовый список слов?";
-                            checked: root.use-base-list;
-                            toggled => { root.use-base-list = self.checked; }
-                        }
-
-                        CheckBox { 
-                            text: "Разделять пробелами между строк?"; 
-                            checked: root.add-spaces-between-lines;
-                            toggled => { root.add-spaces-between-lines = !root.add-spaces-between-lines; }
-                         }
-
-                         CheckBox {
-                            text: "Удалять NonRP чат?";
-                            checked: root.remove-non-rp;
-                            toggled => { root.remove-non-rp = self.checked; }
-                        }
-                        Rectangle {
-                            height: 55px;
-                            background: btn-t.enabled ? Theme.accent : Theme.text-muted;
-                            border-radius: 12px;
-                            animate background { duration: 120ms; }
-                            Text { text: "Отформатировать"; color: white; font-weight: 700; font-size: 17px; }
-                            btn-t := TouchArea { 
-                                enabled: !root.processing && root.file-name != "";
-                                clicked => { root.request-cleanup(); } 
-                            }
-                        }
+                    Rectangle { height: 23px; }
+                    Heading { text: "Параметры"; height: 26px; }
+                    Rectangle { height: 7px; }
+                    OptionRow {
+                        label: "Базовый список исключений";
+                        checked <=> root.use-base-list;
+                        enabled: root.idle;
+                    }
+                    OptionRow {
+                        label: "Пустая строка между сообщениями";
+                        checked <=> root.add-spaces-between-lines;
+                        enabled: root.idle;
+                    }
+                    OptionRow {
+                        label: "Скрыть сообщения NonRP";
+                        checked <=> root.remove-non-rp;
+                        enabled: root.idle;
+                    }
+                    Rectangle {}
+                    Action {
+                        height: 50px;
+                        label: root.processing ? "Обработка…" : "Отформатировать";
+                        enabled: root.idle && root.selected;
+                        primary: true;
+                        clicked => { root.request-cleanup(); }
                     }
                 }
 
-                Rectangle {
-                    background: Theme.bg-panel; border-radius: 16px; border-width: 1px; border-color: Theme.border-color;
-                    
-                    VerticalBox {
-                        padding: 10px; spacing: 10px;
-
-                        Text {
-                            text: root.status-msg;
-                            color: Theme.text-main;
+                VerticalLayout {
+                    HorizontalLayout {
+                        height: 26px;
+                        Heading { text: "Предпросмотр"; }
+                        if root.ready : Text {
+                            text: "До 75 строк";
+                            color: Theme.text-dim;
                             font-size: 13px;
-                            wrap: char-wrap;
-                            overflow: elide;
-                            max-height: 60px;
+                            horizontal-alignment: right;
+                            vertical-alignment: center;
                         }
-                        
-                        Rectangle {
-                            background: #00000044; border-radius: 8px; clip: true;
-                            ScrollView {
-                                width: 100%; height: 100%;
-                                VerticalBox {
-                                    padding: 15px;
+                    }
+                    Rectangle { height: 14px; }
+                    Rectangle {
+                        border-radius: 14px;
+                        background: Theme.bg-card;
+                        border-width: 1px;
+                        border-color: Theme.line;
+                        clip: true;
+                        VerticalLayout {
+                            padding: 1px;
+                            Rectangle {
+                                clip: true;
+                                vertical-stretch: 1;
+                                if !root.ready : VerticalLayout {
+                                    alignment: center;
+                                    padding-left: 32px;
+                                    padding-right: 32px;
+                                    Rectangle {
+                                        height: 78px;
+                                        Rectangle {
+                                            width: 78px;
+                                            height: 78px;
+                                            border-radius: 39px;
+                                            background: root.failed ? #3e2535 : #272037;
+                                            Symbol {
+                                                text: root.failed ? "\u{E783}" : root.processing ? "\u{E81C}" : "\u{E8A1}";
+                                                font-size: 35px;
+                                                color: root.failed ? Theme.danger : Theme.lavender;
+                                            }
+                                        }
+                                    }
+                                    Rectangle { height: 18px; }
                                     Text {
+                                        text: root.failed ? "Не удалось обработать файл" : root.processing ? "Обработка лога…" : "Здесь появится результат";
+                                        color: Theme.text-main;
+                                        font-size: 18px;
+                                        font-weight: 600;
+                                        horizontal-alignment: center;
+                                    }
+                                    Rectangle { height: 7px; }
+                                    Text {
+                                        text: root.failed ? root.error-message : root.processing ? "Читаем и фильтруем сообщения" :
+                                            root.selected ? "Нажмите «Отформатировать», чтобы очистить лог" : "Выберите файл и запустите форматирование";
+                                        color: Theme.text-dim;
+                                        font-size: 14px;
+                                        wrap: char-wrap;
+                                        max-height: 164px;
+                                        overflow: elide;
+                                        horizontal-alignment: center;
+                                    }
+                                }
+                                if root.ready : ScrollView {
+                                    width: parent.width;
+                                    height: parent.height;
+                                    horizontal-scrollbar-policy: always-off;
+                                    content-width: self.width;
+                                    content-height: max(self.height, preview.preferred-height + 36px);
+                                    preview := Text {
+                                        x: 18px;
+                                        y: 18px;
+                                        width: parent.width - 44px;
+                                        height: self.preferred-height;
                                         text: root.log-preview-text;
-                                        color: Theme.text-main; font-size: 13px;
-                                        font-family: "Noto Sans, Roboto, sans-serif";
-                                        wrap: no-wrap;
+                                        font-family: "Consolas";
+                                        font-size: 14px;
+                                        wrap: word-wrap;
+                                        color: Theme.text-main;
                                     }
                                 }
                             }
-                        }
-
-                        HorizontalBox {
-                            height: 38px; spacing: 1px;
-                            Rectangle { background: Theme.bg-dark; border-radius: 6px; Text { text: "Имя: " + root.file-name; color: Theme.text-muted; font-size: 11px; } }
-                            Rectangle { background: Theme.bg-dark; border-radius: 6px; Text { text: "Размер: " + root.found-logs; color: Theme.text-muted; font-size: 11px; } }
-                            Rectangle { background: Theme.bg-dark; border-radius: 6px; Text { text: "Строк: " + root.line-count; color: Theme.text-muted; font-size: 11px; } }
+                            if root.ready : Rectangle {
+                                height: 48px;
+                                background: #1d192a;
+                                Text {
+                                    x: 18px;
+                                    width: parent.width - 36px;
+                                    text: root.output-path;
+                                    color: Theme.text-dim;
+                                    font-size: 13px;
+                                    wrap: char-wrap;
+                                    overflow: elide;
+                                    vertical-alignment: center;
+                                }
+                            }
+                            Rectangle { background: Theme.line; height: 1px; }
+                            Rectangle {
+                                height: 51px;
+                                background: #1e1a2b;
+                                HorizontalLayout {
+                                    padding-left: 18px;
+                                    padding-right: 18px;
+                                    spacing: 9px;
+                                    Rectangle {
+                                        width: 9px;
+                                        Rectangle {
+                                            width: 8px; height: 8px; border-radius: 4px;
+                                            background: root.failed ? Theme.danger : root.ready ? Theme.success :
+                                                root.selected ? Theme.lavender : #9187a9;
+                                        }
+                                    }
+                                    Text {
+                                        text: root.failed ? "Ошибка" : root.ready ? "Готово" : root.processing ? "Обработка" :
+                                            root.selected ? "Файл выбран" : "Ожидание файла";
+                                        color: root.failed ? Theme.danger : root.ready ? Theme.success : Theme.text-dim;
+                                        font-size: 13px;
+                                        vertical-alignment: center;
+                                    }
+                                    Rectangle { horizontal-stretch: 1; }
+                                    Text {
+                                        text: root.ready ? "Убрано дублей: " + root.duplicate-count : "Размер: " + root.found-logs;
+                                        color: Theme.text-dim;
+                                        font-size: 13px;
+                                        vertical-alignment: center;
+                                    }
+                                    Rectangle {
+                                        width: 14px;
+                                        Rectangle { width: 1px; height: 15px; background: #4a425e; }
+                                    }
+                                    Text {
+                                        text: "Строк: " + (root.ready ? root.line-count : "—");
+                                        color: Theme.text-dim;
+                                        font-size: 13px;
+                                        vertical-alignment: center;
+                                    }
+                                }
+                            }
                         }
                     }
                 }
@@ -269,45 +416,32 @@ export component AppWindow inherits Window {
         }
 
         if root.is-updating : Rectangle {
-            background: #1a1a1acc;
-            z: 100;
-
-            VerticalLayout {
-                alignment: center;
-                spacing: 20px;
-                
-                Text {
-                    text: root.update-status;
-                    color: Theme.accent;
-                    font-size: 20px;
-                    font-weight: 700;
-                    horizontal-alignment: center;
-                }
-
-                Rectangle {
-                    width: 400px;
-                    height: 16px;
-                    background: Theme.bg-dark;
-                    border-radius: 8px;
-                    border-width: 1px;
-                    border-color: Theme.border-color;
-                    
+            background: #0c0915d9;
+            TouchArea {}
+            Rectangle {
+                width: 420px;
+                height: 146px;
+                border-radius: 14px;
+                border-color: Theme.line;
+                border-width: 1px;
+                background: Theme.bg-raised;
+                VerticalLayout {
+                    alignment: center;
+                    padding: 26px;
+                    spacing: 18px;
+                    Heading { text: root.update-status; horizontal-alignment: center; }
                     Rectangle {
-                        x: 0;
-                        width: parent.width * root.update-progress;
-                        height: parent.height;
-                        background: Theme.accent;
-                        border-radius: 8px;
-                        
-                        animate width { duration: 150ms; easing: ease-out; }
+                        height: 6px;
+                        border-radius: 3px;
+                        background: Theme.line;
+                        Rectangle {
+                            x: 0px;
+                            width: parent.width * clamp(root.update-progress, 0, 1);
+                            border-radius: 3px;
+                            background: Theme.lavender;
+                            animate width { duration: 150ms; }
+                        }
                     }
-                }
-
-                Text {
-                    text: "Пожалуйста, подождите. Приложение обновит список исключений.";
-                    color: Theme.text-muted;
-                    font-size: 14px;
-                    horizontal-alignment: center;
                 }
             }
         }
