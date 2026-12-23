@@ -1,11 +1,17 @@
+use crate::{config::Config, input};
+use encoding_rs::WINDOWS_1251;
+use std::borrow::Cow;
 use std::fs;
-use std::path::PathBuf;
+use std::io::{BufRead, BufWriter, Read, Write};
+use std::path::{Path, PathBuf};
 use std::thread;
-use std::io::Read; 
-use flate2::read::GzDecoder;
+
+#[cfg(test)]
+mod tests;
 
 pub struct CleanResult {
     pub lines_count: usize,
+    pub duplicates: usize,
     pub preview: String,
     pub out_path: String,
 }
@@ -44,9 +50,10 @@ fn get_base_excluded_words() -> Vec<String> {
         был кикнут администратором";
         let _ = fs::write(&path, default_content);
     }
-    
+
     if let Ok(content) = fs::read_to_string(path) {
-        content.lines()
+        content
+            .lines()
             .map(|s| s.trim().to_string())
             .filter(|s| !s.is_empty())
             .collect()
@@ -57,106 +64,141 @@ fn get_base_excluded_words() -> Vec<String> {
 
 pub fn process_log_file(
     input_path: PathBuf,
-    save_dir_str: String,
-    add_spaces: bool,
-    remove_non_rp: bool,
-    use_base_list: bool,
-    excluded_words: Vec<String>,
+    cfg: Config,
     on_done: impl FnOnce(Result<CleanResult, String>) + Send + 'static,
 ) {
-    thread::spawn(move || {
-        let save_dir = PathBuf::from(&save_dir_str);
-        if !save_dir.exists() { let _ = fs::create_dir_all(&save_dir); }
+    thread::spawn(move || on_done(clean_file(&input_path, cfg)));
+}
 
-        let mut final_excluded = excluded_words;
-        if use_base_list {
-            final_excluded.extend(get_base_excluded_words());
-        }
+const MAX_LOG_BYTES: usize = 512 * 1024 * 1024;
+const MAX_LINE_BYTES: usize = 1024 * 1024;
+const PREVIEW_LINES: usize = 75;
 
-        let raw_file_name = input_path.file_name().unwrap().to_string_lossy();
-        let out_name = format!("cleaned_{}", raw_file_name.replace(".gz", ""));
-        let out_path = save_dir.join(out_name);
+fn clean_file(input_path: &Path, mut cfg: Config) -> Result<CleanResult, String> {
+    if cfg.use_base_list {
+        cfg.excluded_words.extend(get_base_excluded_words());
+    }
+    let excluded: Vec<_> = cfg
+        .excluded_words
+        .iter()
+        .map(|w| w.trim())
+        .filter(|w| w.len() > 2)
+        .collect();
 
-        let content_result = if input_path.extension().and_then(|s| s.to_str()) == Some("gz") {
-            fs::read(&input_path).map_err(|_| "Ошибка архива".to_string()).and_then(|bytes| {
-                let mut decoder = GzDecoder::new(&bytes[..]);
-                let mut s = String::new();
-                decoder.read_to_string(&mut s).map(|_| s).map_err(|_| "Не текст внутри GZ".to_string())
-            })
-        } else {
-            fs::read_to_string(&input_path).map_err(|_| "Ошибка чтения файла".to_string())
-        };
+    let save_dir = Path::new(cfg.save_path.trim());
+    if !save_dir.is_absolute() {
+        return Err("Укажите полный путь к папке сохранения в настройках.".into());
+    }
+    let out_path = save_dir.join(input::output_name(input_path));
+    let save_error = |e| format!("Проверьте папку сохранения {} — {e}", save_dir.display());
+    fs::create_dir_all(save_dir).map_err(save_error)?;
+    let mut temp = tempfile::NamedTempFile::new_in(save_dir).map_err(save_error)?;
+    let mut writer = BufWriter::new(temp.as_file_mut());
 
-        match content_result {
-            Ok(content) => {
-                let mut processed_lines = Vec::new();
-                let mut actual_log_count = 0;
+    let mut result = CleanResult {
+        lines_count: 0,
+        duplicates: 0,
+        preview: String::new(),
+        out_path: out_path.to_string_lossy().into_owned(),
+    };
+    let mut remaining = MAX_LOG_BYTES;
+    let mut found_chat = false;
+    input::read_logs(input_path, |reader| {
+        // Сравниваем соседние исходные записи вместе со временем, отдельно в каждом логе.
+        let mut previous = Vec::new();
+        let mut bytes = Vec::new();
+        loop {
+            bytes.clear();
+            let size = reader
+                .take((MAX_LINE_BYTES + 1) as u64)
+                .read_until(b'\n', &mut bytes)
+                .map_err(|e| format!("Ошибка чтения данных — {e}"))?;
+            if size == 0 {
+                break;
+            }
+            if size > MAX_LINE_BYTES {
+                return Err("Строка длиннее 1 МиБ.".into());
+            }
+            remaining = remaining
+                .checked_sub(size)
+                .ok_or("Общий размер распакованных логов больше 512 МиБ.")?;
+            if bytes.contains(&0) {
+                return Err("Ожидался текст в UTF-8 или Windows-1251.".into());
+            }
+            if bytes.last() == Some(&b'\n') {
+                bytes.pop();
+            }
+            if bytes.last() == Some(&b'\r') {
+                bytes.pop();
+            }
+            let raw = bytes.strip_prefix(b"\xef\xbb\xbf").unwrap_or(&bytes);
+            let line = match std::str::from_utf8(raw) {
+                Ok(s) => Cow::Borrowed(s),
+                Err(_) => WINDOWS_1251.decode_without_bom_handling(raw).0,
+            };
+            let Some(msg) = message(&line) else {
+                previous.clear();
+                continue;
+            };
+            found_chat = true;
+            if previous == raw {
+                result.duplicates += 1;
+                continue;
+            }
+            previous.clear();
+            previous.extend_from_slice(raw);
 
-                for line in content.lines() {
-                    let chat_pos = line.find("[CHAT]");
-                    let pm_pos = line.find("[PM]");
+            if excluded.iter().any(|w| msg.contains(w))
+                || (cfg.remove_non_rp && msg.starts_with("((") && msg.ends_with("))"))
+            {
+                continue;
+            }
 
-                    if chat_pos.is_some() || pm_pos.is_some() {
-                        let split_pos = match (chat_pos, pm_pos) {
-                            (Some(c), Some(p)) => if c > p { c + 6 } else { p + 4 },
-                            (Some(c), None) => c + 6,
-                            (None, Some(p)) => p + 4,
-                            _ => 0,
-                        };
-
-                        if split_pos >= line.len() { continue; }
-                        
-                        let mut raw_msg = line[split_pos..].trim();
-                        if raw_msg.starts_with(':') { raw_msg = raw_msg[1..].trim(); }
-
-                        if !raw_msg.is_empty() {
-                            let final_msg = raw_msg.replace("[CHAT]", "").replace("[PM]", "").trim().to_string();
-                            if final_msg.is_empty() { continue; }
-
-                            let mut should_skip = false;
-                            for word in &final_excluded {
-                                let w = word.trim();
-                                if w.len() > 2 && final_msg.contains(w) {
-                                    should_skip = true;
-                                    break;
-                                }
-                            }
-                            if should_skip { continue; }
-
-                            if remove_non_rp && final_msg.starts_with("((") && final_msg.ends_with("))") {
-                                continue;
-                            }
-
-                            processed_lines.push(final_msg);
-                            actual_log_count += 1;
-
-
-                            if add_spaces {
-                                processed_lines.push("".to_string());
-                            }
-                        }
-                    }
-                }
-
-                let full_text = processed_lines.join("\n");
-                
-                let preview = processed_lines.iter()
-                    .take(75) 
-                    .cloned()
-                    .collect::<Vec<String>>()
-                    .join("\n");
-
-                if fs::write(&out_path, &full_text).is_ok() {
-                    on_done(Ok(CleanResult { 
-                        lines_count: actual_log_count, 
-                        preview, 
-                        out_path: out_path.to_string_lossy().to_string() 
-                    }));
-                } else { 
-                    on_done(Err("Ошибка записи в файл".to_string())); 
+            let separator = if result.lines_count == 0 { "" } else { "\n" };
+            let spacing = if cfg.add_spaces { "\n" } else { "" };
+            write!(writer, "{separator}{msg}{spacing}").map_err(save_error)?;
+            let preview_line = result.lines_count * if cfg.add_spaces { 2 } else { 1 };
+            if preview_line < PREVIEW_LINES {
+                result.preview.push_str(separator);
+                result.preview.extend(msg.chars().take(2048));
+                if preview_line + 1 < PREVIEW_LINES {
+                    result.preview.push_str(spacing);
                 }
             }
-            Err(e) => on_done(Err(e)),
+            result.lines_count += 1;
         }
-    });
+        Ok(())
+    })?;
+
+    if !found_chat {
+        return Err(
+            "Не найдены сообщения [CHAT] или [PM]. Выберите исходный лог Minecraft.".into(),
+        );
+    }
+    if result.lines_count == 0 {
+        return Err("Все сообщения исключены фильтрами. Проверьте настройки.".into());
+    }
+    writer.flush().map_err(save_error)?;
+    drop(writer);
+    temp.persist(&out_path).map_err(|e| save_error(e.error))?;
+    Ok(result)
+}
+
+fn message(line: &str) -> Option<&str> {
+    let pos = match (line.find("[CHAT]"), line.find("[PM]")) {
+        (Some(c), Some(p)) => c.min(p),
+        (Some(i), None) | (None, Some(i)) => i,
+        _ => return None,
+    };
+    let mut msg = &line[pos..];
+    while let Some(rest) = msg
+        .strip_prefix("[CHAT]")
+        .or_else(|| msg.strip_prefix("[PM]"))
+    {
+        msg = rest.trim();
+        if let Some(rest) = msg.strip_prefix(':') {
+            msg = rest.trim_start();
+        }
+    }
+    (!msg.is_empty()).then_some(msg)
 }

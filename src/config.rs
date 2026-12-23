@@ -14,7 +14,11 @@ pub struct Config {
 impl Default for Config {
     fn default() -> Self {
         Self {
-            save_path: "C:/".to_string(),
+            save_path: directories::UserDirs::new()
+                .map(|dirs| dirs.download_dir().unwrap_or(dirs.home_dir()).to_path_buf())
+                .unwrap_or_else(get_app_dir)
+                .to_string_lossy()
+                .into_owned(),
             add_spaces: false,
             remove_non_rp: false,
             use_base_list: true,
@@ -24,7 +28,7 @@ impl Default for Config {
 }
 
 pub fn get_app_dir() -> PathBuf {
-    let mut path = if let Ok(app_data) = std::env::var("APPDATA") {
+    let path = if let Ok(app_data) = std::env::var("APPDATA") {
         PathBuf::from(app_data).join("LogCleaner")
     } else {
         PathBuf::from(".")

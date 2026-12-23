@@ -3,13 +3,13 @@
 mod config;
 mod ui_bridge;
 mod cleaner;
+mod input;
 
 use slint::ComponentHandle;
 use std::fs;
 use std::io::Read;
 use std::thread;
 use std::time::Duration;
-use std::path::PathBuf;
 slint::include_modules!();
 
 fn check_database_update(ui_handle: slint::Weak<AppWindow>) {

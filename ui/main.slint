@@ -68,7 +68,7 @@ export component SettingsDialog inherits Window {
                 HorizontalBox {
                     padding: 0; spacing: 10px;
                     path-input := LineEdit { 
-                        text: root.current-path; 
+                        text <=> root.current-path;
                         font-size: 13px;
                         placeholder-text: "Путь не выбран...";
                     }
@@ -115,8 +115,8 @@ export component AppWindow inherits Window {
     in-out property <string> status-msg: "Система готова к работе";
     in-out property <bool> processing: false;
     in-out property <string> log-preview-text: "После форматирования здесь появится предпросмотр файла...";
-    in-out property <string> found-logs: "0 MB";
-    in-out property <string> file-name: "log.txt";
+    in-out property <string> found-logs: "—";
+    in-out property <string> file-name: "";
     in-out property <string> line-count: "0";
 
     in-out property <bool> is-updating: false;
@@ -175,16 +175,18 @@ export component AppWindow inherits Window {
                             background: Theme.bg-panel; 
                             border-radius: 12px; 
                             border-width: 2px; 
-                            border-color: root.file-name != "log.txt" ? Theme.accent : Theme.border-color;
+                            border-color: root.file-name != "" ? Theme.accent : Theme.border-color;
 
                             TouchArea {
+                                enabled: !root.processing;
                                 clicked => { root.select-file(); }
                                 mouse-cursor: pointer;
                             }
     
                             Text { 
-                                text: root.file-name == "log.txt" ? "Перетащите файл сюда\n(.txt, .log)" : "Файл принят:\n" + root.file-name; 
-                                color: root.file-name != "log.txt" ? Theme.text-main : Theme.text-muted;
+                                text: root.file-name == "" ? "Перетащите файл или нажмите здесь\n.log, .txt, .gz, .gzip, .zip" : "Файл выбран\n" + root.file-name;
+                                color: root.file-name != "" ? Theme.text-main : Theme.text-muted;
+                                wrap: char-wrap;
                                 font-size: 15px; 
                                 horizontal-alignment: center; vertical-alignment: center; 
                             }
@@ -212,12 +214,12 @@ export component AppWindow inherits Window {
                         }
                         Rectangle {
                             height: 55px;
-                            background: !root.processing && root.file-name != "log.txt" ? Theme.accent : Theme.text-muted;
+                            background: btn-t.enabled ? Theme.accent : Theme.text-muted;
                             border-radius: 12px;
                             animate background { duration: 120ms; }
                             Text { text: "Отформатировать"; color: white; font-weight: 700; font-size: 17px; }
                             btn-t := TouchArea { 
-                                enabled: !root.processing && root.file-name != "log.txt"; 
+                                enabled: !root.processing && root.file-name != "";
                                 clicked => { root.request-cleanup(); } 
                             }
                         }
@@ -229,6 +231,15 @@ export component AppWindow inherits Window {
                     
                     VerticalBox {
                         padding: 10px; spacing: 10px;
+
+                        Text {
+                            text: root.status-msg;
+                            color: Theme.text-main;
+                            font-size: 13px;
+                            wrap: char-wrap;
+                            overflow: elide;
+                            max-height: 60px;
+                        }
                         
                         Rectangle {
                             background: #00000044; border-radius: 8px; clip: true;
